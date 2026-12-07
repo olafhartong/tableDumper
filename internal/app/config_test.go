@@ -57,6 +57,20 @@ func TestUsageNeverPrintsSecretDefaults(t *testing.T) {
 	}
 }
 
+func TestUsageNeverPrintsCertificatePaths(t *testing.T) {
+	t.Setenv("AZURE_CLIENT_SECRET", "")
+	t.Setenv("ADX_CLIENT_SECRET", "")
+	t.Setenv("AZURE_CLIENT_CERTIFICATE_PATH", "/synthetic-cert-path/app.pem")
+	t.Setenv("ADX_CLIENT_CERTIFICATE_PATH", "/synthetic-cert-path/adx.pem")
+	var output bytes.Buffer
+	if _, err := parseFlags([]string{"--env-file", "", "--help"}, &output); err == nil || !strings.Contains(output.String(), "-client-certificate") {
+		t.Fatalf("expected usage, got error %v", err)
+	}
+	if strings.Contains(output.String(), "synthetic-cert-path") {
+		t.Fatal("usage exposed a certificate path")
+	}
+}
+
 func TestLoadDotEnv(t *testing.T) {
 	t.Run("missing default env file is ignored", func(t *testing.T) {
 		originalDirectory, err := os.Getwd()
@@ -365,6 +379,31 @@ func TestParseFlagsRejectsUnsafeTableDumpValues(t *testing.T) {
 				t.Fatalf("expected %q error, got %v", tt.want, err)
 			}
 		})
+	}
+}
+
+func TestParseFlagsClientCertificate(t *testing.T) {
+	t.Setenv("AZURE_CLIENT_SECRET", "")
+	t.Setenv("AZURE_CLIENT_CERTIFICATE_PATH", " /etc/tabledumper/app.pem ")
+	cfg, err := parseFlags([]string{"--env-file", "", "--auth", "sp", "--query", "T"}, io.Discard)
+	if err != nil {
+		t.Fatalf("parseFlags returned error: %v", err)
+	}
+	if cfg.ClientCertificate != "/etc/tabledumper/app.pem" || mdeAuthConfig(cfg).Certificate != cfg.ClientCertificate {
+		t.Fatalf("certificate path not read from AZURE_CLIENT_CERTIFICATE_PATH: %q", cfg.ClientCertificate)
+	}
+	if adxAuthConfig(cfg).Certificate != "" {
+		t.Fatalf("ADX must not inherit the general certificate")
+	}
+
+	t.Setenv("AZURE_CLIENT_SECRET", "also-set")
+	if _, err := parseFlags([]string{"--env-file", "", "--query", "T"}, io.Discard); err == nil || !strings.Contains(err.Error(), "either -client-secret or -client-certificate") {
+		t.Fatalf("a secret next to a certificate must be rejected, got %v", err)
+	}
+	t.Setenv("AZURE_CLIENT_SECRET", "")
+	t.Setenv("AZURE_CLIENT_CERTIFICATE_PATH", "")
+	if _, err := parseFlags([]string{"--env-file", "", "--adx-client-secret", "s", "--adx-client-certificate", "adx.pem", "--query", "T"}, io.Discard); err == nil || !strings.Contains(err.Error(), "either -adx-client-secret or -adx-client-certificate") {
+		t.Fatalf("an ADX secret next to an ADX certificate must be rejected, got %v", err)
 	}
 }
 

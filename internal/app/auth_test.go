@@ -36,6 +36,11 @@ func TestResolveAuthMode(t *testing.T) {
 			want: "sp",
 		},
 		{
+			name: "auto selects a service principal certificate",
+			cfg:  authConfig{AuthMode: "auto", TenantID: "tenant", ClientID: "client", Certificate: "/client.pem"},
+			want: "sp",
+		},
+		{
 			name: "auto falls back to azcli",
 			cfg:  authConfig{AuthMode: "auto"},
 			want: "azcli",

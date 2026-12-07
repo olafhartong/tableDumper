@@ -12,6 +12,7 @@ This page lists every flag registered by the application. Follow the guide link 
 | `--tenant-id` | string | `AZURE_TENANT_ID` | Microsoft Entra tenant for Defender/Graph and Log Analytics authentication. | [Authentication](authentication-and-networking.md#--tenant-id) |
 | `--client-id` | string | `AZURE_CLIENT_ID` | Service-principal application ID for Defender/Graph and Log Analytics. | [Authentication](authentication-and-networking.md#--client-id) |
 | `--client-secret` | string | `AZURE_CLIENT_SECRET` | Service-principal secret for Defender/Graph and Log Analytics. | [Authentication](authentication-and-networking.md#--client-secret) |
+| `--client-certificate` | path | `AZURE_CLIENT_CERTIFICATE_PATH` | PEM certificate and RSA key for Defender/Graph and Log Analytics, instead of a secret. | [Authentication](authentication-and-networking.md#--client-certificate) |
 | `--query` | KQL string | empty | Run an inline KQL query against the selected source. | [Queries](queries-and-dumps.md#--query) |
 | `--query-file` | path | empty | Read the KQL query from a UTF-8 text file. | [Queries](queries-and-dumps.md#--query-file) |
 | `--dump-table` | identifier | empty | Collect a whole advanced hunting or Log Analytics table over a lookback window. | [Table dumps](queries-and-dumps.md#--dump-table) |
@@ -34,6 +35,7 @@ This page lists every flag registered by the application. Follow the guide link 
 | `--adx-tenant-id` | string | `ADX_TENANT_ID` | Microsoft Entra tenant for ADX authentication. | [ADX authentication](azure-data-explorer.md#adx-authentication-flags) |
 | `--adx-client-id` | string | `ADX_CLIENT_ID` | Service-principal application ID for ADX. | [ADX authentication](azure-data-explorer.md#adx-authentication-flags) |
 | `--adx-client-secret` | string | `ADX_CLIENT_SECRET` | Service-principal secret for ADX. | [ADX authentication](azure-data-explorer.md#adx-authentication-flags) |
+| `--adx-client-certificate` | path | `ADX_CLIENT_CERTIFICATE_PATH` | PEM certificate and RSA key for ADX, instead of a secret. | [ADX authentication](azure-data-explorer.md#--adx-client-certificate) |
 | `--adx-resource` | URI | `ADX_RESOURCE`, then `https://api.kusto.windows.net` | Set the ADX OAuth token audience. | [ADX authentication](azure-data-explorer.md#--adx-resource) |
 | `--bloodhound-url` | URI | `BLOODHOUND_URL` | BloodHound base URL for uploads and custom-node operations. | [BloodHound upload](bloodhound-and-opengraph.md#--bloodhound-url) |
 | `--bloodhound-token` | secret string | `BLOODHOUND_TOKEN` | Use JWT bearer authentication for BloodHound. | [BloodHound auth](bloodhound-and-opengraph.md#bloodhound-authentication-flags) |

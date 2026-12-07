@@ -133,10 +133,10 @@ The tool reads these flags or environment variables. It also loads a `.env` file
 
 - `--tenant-id` or `AZURE_TENANT_ID`
 - `--client-id` or `AZURE_CLIENT_ID`
-- `--client-secret` or `AZURE_CLIENT_SECRET`
+- `--client-secret` or `AZURE_CLIENT_SECRET`, or instead `--client-certificate` or `AZURE_CLIENT_CERTIFICATE_PATH` (PEM with certificate and RSA key)
 - `--adx-tenant-id` or `ADX_TENANT_ID`
 - `--adx-client-id` or `ADX_CLIENT_ID`
-- `--adx-client-secret` or `ADX_CLIENT_SECRET`
+- `--adx-client-secret` or `ADX_CLIENT_SECRET`, or instead `--adx-client-certificate` or `ADX_CLIENT_CERTIFICATE_PATH`
 
 Environment variables from the real shell take precedence over `.env`, and explicit flags take precedence over both.
 
@@ -460,6 +460,10 @@ The upload mode uses the ADX token audience `https://api.kusto.windows.net` by d
 `--client-secret`
 - Service principal client secret for Microsoft Graph Defender XDR query auth
 
+`--client-certificate`
+- PEM file with the service principal certificate and unencrypted RSA key, instead of `--client-secret`
+- Uses `AZURE_CLIENT_CERTIFICATE_PATH`
+
 `--source`
 - Query source: `defender` or `loganalytics`
 - Default: `defender`
@@ -605,6 +609,10 @@ The upload mode uses the ADX token audience `https://api.kusto.windows.net` by d
 `--adx-client-secret`
 - Service principal client secret for ADX auth
 - Uses `ADX_CLIENT_SECRET`
+
+`--adx-client-certificate`
+- PEM file with the ADX service principal certificate and unencrypted RSA key, instead of `--adx-client-secret`
+- Uses `ADX_CLIENT_CERTIFICATE_PATH`
 
 `--adx-resource`
 - OAuth resource for ADX access tokens

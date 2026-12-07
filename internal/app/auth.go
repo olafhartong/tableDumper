@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 type authConfig struct {
@@ -17,6 +18,8 @@ type authConfig struct {
 	TenantID     string
 	ClientID     string
 	ClientSecret string
+	// Certificate is a PEM file path used instead of ClientSecret.
+	Certificate  string
 	Resource     string
 	LoginBaseURL string
 }
@@ -48,24 +51,36 @@ func resolveAuthMode(cfg authConfig) string {
 	if cfg.AuthMode != "auto" {
 		return cfg.AuthMode
 	}
-	if cfg.TenantID != "" && cfg.ClientID != "" && cfg.ClientSecret != "" {
+	if cfg.TenantID != "" && cfg.ClientID != "" && (cfg.ClientSecret != "" || cfg.Certificate != "") {
 		return "sp"
 	}
 	return "azcli"
 }
 
 func getServicePrincipalToken(ctx context.Context, httpClient *http.Client, cfg authConfig) (string, error) {
-	if cfg.TenantID == "" || cfg.ClientID == "" || cfg.ClientSecret == "" {
-		return "", errors.New("service principal auth requires tenant ID, client ID, and client secret")
+	if cfg.TenantID == "" || cfg.ClientID == "" || (cfg.ClientSecret == "") == (cfg.Certificate == "") {
+		return "", errors.New("service principal auth requires tenant ID, client ID, and either a client secret or a client certificate")
 	}
 
+	tokenURL := fmt.Sprintf("%s/%s/oauth2/token", cfg.LoginBaseURL, url.PathEscape(cfg.TenantID))
 	form := url.Values{}
 	form.Set("grant_type", "client_credentials")
 	form.Set("client_id", cfg.ClientID)
-	form.Set("client_secret", cfg.ClientSecret)
 	form.Set("resource", cfg.Resource)
-
-	tokenURL := fmt.Sprintf("%s/%s/oauth2/token", cfg.LoginBaseURL, url.PathEscape(cfg.TenantID))
+	if cfg.Certificate != "" {
+		certificate, err := loadClientCertificate(cfg.Certificate)
+		if err != nil {
+			return "", err
+		}
+		assertion, err := certificate.clientAssertion(cfg.ClientID, tokenURL, time.Now())
+		if err != nil {
+			return "", err
+		}
+		form.Set("client_assertion_type", clientAssertionType)
+		form.Set("client_assertion", assertion)
+	} else {
+		form.Set("client_secret", cfg.ClientSecret)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return "", fmt.Errorf("build token request: %w", err)
