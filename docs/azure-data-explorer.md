@@ -108,7 +108,11 @@ Sets the service-principal application/client ID used for ADX. Environment varia
 
 Sets the service-principal secret used for ADX. Environment variable: `ADX_CLIENT_SECRET`.
 
-These credentials are intentionally separate from `--tenant-id`, `--client-id`, and `--client-secret`, which belong to Defender/Graph. With `--auth sp`, all three ADX values are required for direct upload. With `--auth auto`, a complete ADX credential set selects service-principal authentication; otherwise the tool uses Azure CLI.
+### `--adx-client-certificate`
+
+Sets a PEM file with the ADX service principal's certificate and unencrypted RSA private key, used instead of `--adx-client-secret`. Environment variable: `ADX_CLIENT_CERTIFICATE_PATH`. The file format and rules are those of [`--client-certificate`](authentication-and-networking.md#--client-certificate).
+
+These credentials are intentionally separate from `--tenant-id`, `--client-id`, `--client-secret`, and `--client-certificate`, which belong to Defender/Graph. With `--auth sp`, all three ADX values are required for direct upload. With `--auth auto`, a complete ADX credential set selects service-principal authentication; otherwise the tool uses Azure CLI.
 
 For an ADX-compatible endpoint that intentionally allows anonymous requests, use `--adx-auth none`. This skips ADX token acquisition and sends no `Authorization` header while leaving the general `--auth` mode available for Defender/Graph collection. When `--adx-auth` is omitted, ADX inherits `--auth`. Both `http://` and `https://` cluster URLs are accepted; use plain HTTP only on a trusted network because the uploaded data is not encrypted in transit. Environment variable: `ADX_AUTH`.
 

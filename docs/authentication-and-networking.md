@@ -8,8 +8,8 @@ Selects token acquisition for Microsoft Graph, Log Analytics, and ADX actions. D
 
 | Value | Behavior |
 |---|---|
-| `auto` | Uses service-principal auth when all three credentials for the current target are present; otherwise calls Azure CLI. |
-| `sp` | Requires the complete tenant ID, client ID, and client secret set for the current target. |
+| `auto` | Uses service-principal auth when the tenant ID, client ID, and a secret or certificate for the current target are present; otherwise calls Azure CLI. |
+| `sp` | Requires the tenant ID, client ID, and either a client secret or a client certificate for the current target. |
 | `azcli` | Calls `az account get-access-token` and requires a prior `az login`. |
 | `none` | Skips token acquisition and omits the `Authorization` header. Use only with an endpoint intentionally configured for anonymous access. |
 
@@ -34,6 +34,23 @@ Sets the application/client ID for Defender/Graph service-principal authenticati
 Sets the secret for Defender/Graph service-principal authentication. Environment variable: `AZURE_CLIENT_SECRET`. It is ignored by Azure CLI auth.
 
 Avoid putting secrets directly in shell history or process arguments. Prefer the process environment, a protected dotenv file, or a dedicated secret-injection mechanism. The tool does not write credential values into result files.
+
+## `--client-certificate`
+
+Authenticates the Defender/Graph and Log Analytics service principal with a certificate instead of a secret. Environment variable: `AZURE_CLIENT_CERTIFICATE_PATH`, the name the Azure SDKs use. It takes the path to a PEM file containing the certificate and its unencrypted RSA private key (PKCS #8 `PRIVATE KEY` or PKCS #1 `RSA PRIVATE KEY`), in any order. Upload the certificate, without the key, to the app registration.
+
+```bash
+AZURE_TENANT_ID=<tenant-id> AZURE_CLIENT_ID=<app-id> AZURE_CLIENT_CERTIFICATE_PATH=/etc/tabledumper/app.pem \
+  ./tableDumper --env-file "" --auth sp --source loganalytics --workspace-id <workspace-id> \
+  --dump-table SigninLogs --output signinlogs.json
+```
+
+- The tool signs a short-lived client assertion (RS256, ten minutes) with the key and sends it to the token endpoint; the key never leaves the host.
+- PFX files and encrypted keys are not read. Convert a PFX without a password with `openssl pkcs12 -in app.pfx -nodes -out app.pem`, and protect the PEM file like a secret, for example with mode `0600`.
+- A secret and a certificate for the same target are rejected rather than one silently winning, so check that `AZURE_CLIENT_SECRET` is unset when switching to a certificate.
+- Error messages describe what is wrong with the file without its path or contents, because errors also reach stderr and manifest notes. Usage output does not show the configured path.
+
+ADX uses its own [`--adx-client-certificate`](azure-data-explorer.md#--adx-client-certificate).
 
 ## `--endpoint`
 

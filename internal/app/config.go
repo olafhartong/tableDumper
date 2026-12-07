@@ -15,13 +15,17 @@ import (
 )
 
 const (
-	defaultEndpoint     = "https://graph.microsoft.com/v1.0"
-	defaultResource     = "https://graph.microsoft.com"
-	defaultADXResource  = "https://api.kusto.windows.net"
-	defaultLoginBaseURL = "https://login.microsoftonline.com"
-	defaultOutputFile   = "results.json"
-	defaultDumpLookback = "30d"
-	defaultDumpRowLimit = 30000
+	defaultEndpoint             = "https://graph.microsoft.com/v1.0"
+	defaultResource             = "https://graph.microsoft.com"
+	defaultLogAnalyticsEndpoint = "https://api.loganalytics.azure.com/v1"
+	defaultLogAnalyticsResource = "https://api.loganalytics.io"
+	defaultADXResource          = "https://api.kusto.windows.net"
+	defaultLoginBaseURL         = "https://login.microsoftonline.com"
+	defaultOutputFile           = "results.json"
+	defaultDumpLookback         = "30d"
+	defaultDumpRowLimit         = 30000
+	defaultDumpTimeColumn       = "Timestamp"
+	logAnalyticsTimeColumn      = "TimeGenerated"
 	// Advanced hunting silently returns at most this many rows with HTTP 200.
 	maxDumpRowLimit = 100000
 )
@@ -35,6 +39,7 @@ type config struct {
 	TenantID                  string
 	ClientID                  string
 	ClientSecret              string
+	ClientCertificate         string
 	Query                     string
 	QueryFile                 string
 	DumpTable                 string
@@ -55,6 +60,7 @@ type config struct {
 	ADXTenantID               string
 	ADXClientID               string
 	ADXClientSecret           string
+	ADXClientCertificate      string
 	ADXResource               string
 	BloodHoundURL             string
 	BloodHoundToken           string
@@ -98,6 +104,7 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	fs.StringVar(&cfg.TenantID, "tenant-id", envOrDotEnv("AZURE_TENANT_ID", dotenv), "Microsoft Entra tenant ID")
 	fs.StringVar(&cfg.ClientID, "client-id", envOrDotEnv("AZURE_CLIENT_ID", dotenv), "Service principal client ID")
 	fs.StringVar(&cfg.ClientSecret, "client-secret", envOrDotEnv("AZURE_CLIENT_SECRET", dotenv), "Service principal client secret")
+	fs.StringVar(&cfg.ClientCertificate, "client-certificate", envOrDotEnv("AZURE_CLIENT_CERTIFICATE_PATH", dotenv), "Path to a PEM file with the service principal certificate and its unencrypted RSA private key, used instead of -client-secret")
 	fs.StringVar(&cfg.Query, "query", "", "KQL query string to run")
 	fs.StringVar(&cfg.QueryFile, "query-file", "", "Path to a file containing the KQL query")
 	fs.StringVar(&cfg.DumpTable, "dump-table", "", "Defender advanced hunting or Log Analytics table name to dump")
@@ -120,6 +127,7 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	fs.StringVar(&cfg.ADXTenantID, "adx-tenant-id", envOrDotEnvAny(dotenv, "ADX_TENANT_ID"), "Microsoft Entra tenant ID to use for ADX")
 	fs.StringVar(&cfg.ADXClientID, "adx-client-id", envOrDotEnvAny(dotenv, "ADX_CLIENT_ID"), "Service principal client ID to use for ADX")
 	fs.StringVar(&cfg.ADXClientSecret, "adx-client-secret", envOrDotEnvAny(dotenv, "ADX_CLIENT_SECRET"), "Service principal client secret to use for ADX")
+	fs.StringVar(&cfg.ADXClientCertificate, "adx-client-certificate", envOrDotEnvAny(dotenv, "ADX_CLIENT_CERTIFICATE_PATH"), "Path to a PEM file with the ADX service principal certificate and its unencrypted RSA private key, used instead of -adx-client-secret")
 	fs.StringVar(&cfg.ADXResource, "adx-resource", envOrDotEnvAny(dotenv, "ADX_RESOURCE"), "OAuth resource/audience for ADX access tokens")
 	fs.StringVar(&cfg.BloodHoundURL, "bloodhound-url", envOrDotEnvAny(dotenv, "BLOODHOUND_URL"), "BloodHound base URL")
 	fs.StringVar(&cfg.BloodHoundToken, "bloodhound-token", envOrDotEnvAny(dotenv, "BLOODHOUND_TOKEN"), "BloodHound JWT bearer token")
@@ -144,7 +152,7 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 
 	// Help (including usage after a parse error) must not reveal credentials
 	// loaded from the environment or dotenv. Keep the actual flag values intact.
-	for _, name := range []string{"client-secret", "adx-client-secret", "bloodhound-token", "bloodhound-token-key"} {
+	for _, name := range []string{"client-secret", "client-certificate", "adx-client-secret", "adx-client-certificate", "bloodhound-token", "bloodhound-token-key"} {
 		fs.Lookup(name).DefValue = ""
 	}
 
@@ -153,7 +161,8 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 		fmt.Fprintln(stderr, "Run a Defender for Endpoint advanced hunting query and save the JSON response.")
 		fmt.Fprintln(stderr, "\nExamples:")
 		fmt.Fprintf(stderr, "  %s --auth azcli --query \"DeviceInfo | limit 10\" --output results.json\n", fs.Name())
-		fmt.Fprintf(stderr, "  %s --auth sp --tenant-id <tenant> --client-id <app> --client-secret <secret> --query-file query.kql --output results.json\n\n", fs.Name())
+		fmt.Fprintf(stderr, "  %s --auth sp --tenant-id <tenant> --client-id <app> --client-secret <secret> --query-file query.kql --output results.json\n", fs.Name())
+		fmt.Fprintf(stderr, "  %s --auth sp --tenant-id <tenant> --client-id <app> --client-certificate app.pem --query-file query.kql --output results.json\n\n", fs.Name())
 		fmt.Fprintln(stderr, "Flags:")
 		fs.PrintDefaults()
 	}
@@ -176,6 +185,15 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 		if !timeColumnSet {
 			cfg.DumpTimeColumn = logAnalyticsTimeColumn
 		}
+	}
+
+	cfg.ClientCertificate = strings.TrimSpace(cfg.ClientCertificate)
+	cfg.ADXClientCertificate = strings.TrimSpace(cfg.ADXClientCertificate)
+	if cfg.ClientSecret != "" && cfg.ClientCertificate != "" {
+		return cfg, errors.New("provide either -client-secret or -client-certificate (AZURE_CLIENT_SECRET or AZURE_CLIENT_CERTIFICATE_PATH), not both")
+	}
+	if cfg.ADXClientSecret != "" && cfg.ADXClientCertificate != "" {
+		return cfg, errors.New("provide either -adx-client-secret or -adx-client-certificate (ADX_CLIENT_SECRET or ADX_CLIENT_CERTIFICATE_PATH), not both")
 	}
 
 	cfg.AuthMode = strings.ToLower(strings.TrimSpace(cfg.AuthMode))
@@ -547,6 +565,7 @@ func mdeAuthConfig(cfg config) authConfig {
 		TenantID:     cfg.TenantID,
 		ClientID:     cfg.ClientID,
 		ClientSecret: cfg.ClientSecret,
+		Certificate:  cfg.ClientCertificate,
 		Resource:     cfg.Resource,
 		LoginBaseURL: cfg.LoginBaseURL,
 	}
@@ -568,6 +587,7 @@ func adxAuthConfig(cfg config) authConfig {
 		TenantID:     cfg.ADXTenantID,
 		ClientID:     cfg.ADXClientID,
 		ClientSecret: cfg.ADXClientSecret,
+		Certificate:  cfg.ADXClientCertificate,
 		Resource:     cfg.ADXResource,
 		LoginBaseURL: cfg.LoginBaseURL,
 	}
